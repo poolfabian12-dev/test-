@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "Player Profile",
+      "description": "Linked player account, level snapshot, play time, and notification preferences for Uno Más.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player name shown in profile and admin panel."
+        },
+        "authEmail": {
+          "type": "string",
+          "description": "Email returned by Firebase Auth (Google)."
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["google", "correo", "celular", "facebook", "otro"],
+          "description": "Primary registration/linking method chosen by the player."
+        },
+        "linkedContact": {
+          "type": "string",
+          "description": "Optional extra contact info (secondary email, phone number, or Facebook handle) for reminders."
+        },
+        "currentLevel": {
+          "type": "integer",
+          "description": "Current puzzle level being played."
+        },
+        "highestUnlockedLevel": {
+          "type": "integer",
+          "description": "Highest level unlocked by the player."
+        },
+        "points": {
+          "type": "integer",
+          "description": "Current in-game points balance."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Current daily streak count."
+        },
+        "solvedCount": {
+          "type": "integer",
+          "description": "Total number of solved levels."
+        },
+        "totalPlaySeconds": {
+          "type": "integer",
+          "description": "Accumulated active play time in seconds."
+        },
+        "notificationsEnabled": {
+          "type": "boolean",
+          "description": "Whether the player opted in to reminders."
+        },
+        "notificationChannel": {
+          "type": "string",
+          "enum": ["app", "correo", "celular", "facebook"],
+          "description": "Preferred platform/channel for reminders."
+        },
+        "reminderFrequencyHours": {
+          "type": "integer",
+          "enum": [24, 48, 72],
+          "description": "Minimum hours between reminder messages."
+        },
+        "lastActiveAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of the player's most recent activity."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp (FieldValue.serverTimestamp()) when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of the last update."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "authEmail",
+        "authProvider",
+        "currentLevel",
+        "highestUnlockedLevel",
+        "points",
+        "streakDays",
+        "solvedCount",
+        "totalPlaySeconds",
+        "notificationsEnabled",
+        "notificationChannel",
+        "reminderFrequencyHours",
+        "lastActiveAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerGameState": {
+      "title": "Player Game State",
+      "description": "Full cloud backup of a player's Uno Más progress so nothing is lost across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "highestUnlockedLevel": {
+          "type": "integer"
+        },
+        "currentLevel": {
+          "type": "integer"
+        },
+        "points": {
+          "type": "integer"
+        },
+        "streakDays": {
+          "type": "integer"
+        },
+        "lastActiveDate": {
+          "type": "string"
+        },
+        "lastStreakClaimDate": {
+          "type": "string"
+        },
+        "totalFirstTryWins": {
+          "type": "integer"
+        },
+        "totalNoHintWins": {
+          "type": "integer"
+        },
+        "totalBossWins": {
+          "type": "integer"
+        },
+        "maxPointsReached": {
+          "type": "integer"
+        },
+        "batchCount": {
+          "type": "integer"
+        },
+        "solvedLevels": {
+          "type": "array"
+        },
+        "skippedLevels": {
+          "type": "array"
+        },
+        "claimedChests": {
+          "type": "array"
+        },
+        "unlockedAchievements": {
+          "type": "array"
+        },
+        "softHintsUnlocked": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "highestUnlockedLevel",
+        "currentLevel",
+        "points",
+        "streakDays",
+        "lastActiveDate",
+        "lastStreakClaimDate",
+        "totalFirstTryWins",
+        "totalNoHintWins",
+        "totalBossWins",
+        "maxPointsReached",
+        "batchCount",
+        "solvedLevels",
+        "skippedLevels",
+        "claimedChests",
+        "unlockedAchievements",
+        "softHintsUnlocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "Admin Marker",
+      "description": "Read-only document marking additional administrators granted via Firebase Console.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/players/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Player account metadata, progress snapshot, last played time, and notification preferences."
+    },
+    "/players/{userId}/gameState/{docId}": {
+      "schema": { "$ref": "#/entities/PlayerGameState" },
+      "description": "Full cloud save backup stored at docId 'progress'."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Extra admin allowlist managed exclusively in Firebase Console."
+    }
+  }
+}

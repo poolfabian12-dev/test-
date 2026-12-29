@@ -1,0 +1,188 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny everything unless explicitly allowed below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email == 'poolfabian12@gmail.com' &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPlayer(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.authEmail is string && data.authEmail.size() <= 120 &&
+             data.authProvider in ['google', 'correo', 'celular', 'facebook', 'otro'] &&
+             (!('linkedContact' in data) || (data.linkedContact is string && data.linkedContact.size() <= 120)) &&
+             data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 10000 &&
+             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 10000 &&
+             data.points is int && data.points >= 0 && data.points <= 10000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.solvedCount is int && data.solvedCount >= 0 && data.solvedCount <= 10000 &&
+             data.totalPlaySeconds is int && data.totalPlaySeconds >= 0 && data.totalPlaySeconds <= 100000000 &&
+             data.notificationsEnabled is bool &&
+             data.notificationChannel in ['app', 'correo', 'celular', 'facebook'] &&
+             data.reminderFrequencyHours in [24, 48, 72] &&
+             data.lastActiveAt is timestamp && data.lastActiveAt <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidIntList(listValue, maxLen) {
+      return listValue is list &&
+             listValue.size() <= maxLen &&
+             (listValue.size() == 0 || listValue[0] is int);
+    }
+
+    function isValidStringList(listValue, maxLen) {
+      return listValue is list &&
+             listValue.size() <= maxLen &&
+             (listValue.size() == 0 || listValue[0] is string);
+    }
+
+    function isValidGameState(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 10000 &&
+             data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 10000 &&
+             data.points is int && data.points >= 0 && data.points <= 10000000 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             data.lastActiveDate is string && data.lastActiveDate.size() <= 20 &&
+             data.lastStreakClaimDate is string && data.lastStreakClaimDate.size() <= 20 &&
+             data.totalFirstTryWins is int && data.totalFirstTryWins >= 0 && data.totalFirstTryWins <= 100000 &&
+             data.totalNoHintWins is int && data.totalNoHintWins >= 0 && data.totalNoHintWins <= 100000 &&
+             data.totalBossWins is int && data.totalBossWins >= 0 && data.totalBossWins <= 100000 &&
+             data.maxPointsReached is int && data.maxPointsReached >= 0 && data.maxPointsReached <= 10000000 &&
+             data.batchCount is int && data.batchCount >= 0 && data.batchCount <= 100 &&
+             isValidIntList(data.solvedLevels, 2500) &&
+             isValidIntList(data.skippedLevels, 2500) &&
+             isValidIntList(data.claimedChests, 200) &&
+             isValidStringList(data.unlockedAchievements, 100) &&
+             isValidIntList(data.softHintsUnlocked, 2500) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /players/{userId} {
+      // PII protection: only owner or verified admin can read individual profile.
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      // Admin panel listing is strictly restricted to verified admins.
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'authEmail', 'authProvider',
+                         'currentLevel', 'highestUnlockedLevel', 'points', 'streakDays',
+                         'solvedCount', 'totalPlaySeconds', 'notificationsEnabled',
+                         'notificationChannel', 'reminderFrequencyHours',
+                         'lastActiveAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'authEmail', 'authProvider', 'linkedContact',
+                         'currentLevel', 'highestUnlockedLevel', 'points', 'streakDays',
+                         'solvedCount', 'totalPlaySeconds', 'notificationsEnabled',
+                         'notificationChannel', 'reminderFrequencyHours',
+                         'lastActiveAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPlayer(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidPlayer(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'authEmail', 'authProvider', 'linkedContact',
+                             'currentLevel', 'highestUnlockedLevel', 'points', 'streakDays',
+                             'solvedCount', 'totalPlaySeconds', 'notificationsEnabled',
+                             'notificationChannel', 'reminderFrequencyHours',
+                             'lastActiveAt', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      match /gameState/{docId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+        allow list: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         docId == 'progress' &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'highestUnlockedLevel', 'currentLevel', 'points',
+                           'streakDays', 'lastActiveDate', 'lastStreakClaimDate',
+                           'totalFirstTryWins', 'totalNoHintWins', 'totalBossWins',
+                           'maxPointsReached', 'batchCount', 'solvedLevels', 'skippedLevels',
+                           'claimedChests', 'unlockedAchievements', 'softHintsUnlocked',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'highestUnlockedLevel', 'currentLevel', 'points',
+                           'streakDays', 'lastActiveDate', 'lastStreakClaimDate',
+                           'totalFirstTryWins', 'totalNoHintWins', 'totalBossWins',
+                           'maxPointsReached', 'batchCount', 'solvedLevels', 'skippedLevels',
+                           'claimedChests', 'unlockedAchievements', 'softHintsUnlocked',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGameState(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         docId == 'progress' &&
+                         isValidGameState(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         request.auth.uid == userId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'highestUnlockedLevel', 'currentLevel', 'points',
+                           'streakDays', 'lastActiveDate', 'lastStreakClaimDate',
+                           'totalFirstTryWins', 'totalNoHintWins', 'totalBossWins',
+                           'maxPointsReached', 'batchCount', 'solvedLevels', 'skippedLevels',
+                           'claimedChests', 'unlockedAchievements', 'softHintsUnlocked',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && (request.auth.uid == userId || isAdmin());
+      }
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
